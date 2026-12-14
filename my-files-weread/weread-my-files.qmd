@@ -1,0 +1,62 @@
+AFFECT /qt/qml/xofm/libs/homescreen/qml/CreateMenu.qml
+    TRAVERSE Item#root > Rectangle#primaryContainer > RowLayout#primaryLayout
+        LOCATE AFTER ALL
+        INSERT {
+            Item {
+                id: wereadMyFilesButton
+                objectName: "weread-my-files-action"
+                visible: root.view === "myfiles"
+                Layout.alignment: Qt.AlignHCenter
+                Layout.fillHeight: true
+                Layout.minimumWidth: root.iconSize
+                activeFocusOnTab: visible
+
+                function openWeRead() {
+                    if (wereadLauncherLoader.item) {
+                        wereadLauncherLoader.item.launch()
+                    } else {
+                        console.warn("WeRead My Files: launcher unavailable, status", wereadLauncherLoader.status)
+                    }
+                }
+
+                Component.onCompleted: console.info("WeRead My Files: toolbar button created for view", root.view)
+                Keys.onReturnPressed: openWeRead()
+                Keys.onEnterPressed: openWeRead()
+                Keys.onSpacePressed: openWeRead()
+
+                Image {
+                    id: wereadMyFilesIcon
+                    anchors.centerIn: parent
+                    width: root.iconSize * 0.58
+                    height: width
+                    source: "file:///home/root/.local/opt/remarkable-weread/appload/icon.png"
+                    fillMode: Image.PreserveAspectFit
+                }
+
+                Text {
+                    anchors.centerIn: parent
+                    visible: wereadMyFilesIcon.status !== Image.Ready
+                    text: "读"
+                    font.pixelSize: wereadMyFilesIcon.height * 0.7
+                    color: "black"
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: wereadMyFilesButton.openWeRead()
+                }
+
+                Loader {
+                    id: wereadLauncherLoader
+                    active: wereadMyFilesButton.visible
+                    source: "file:///home/root/.local/share/weread-my-files/WeReadMyFilesAction.qml"
+                    onStatusChanged: {
+                        if (status === Loader.Error) {
+                            console.warn("WeRead My Files: CommandExecutor component failed to load")
+                        }
+                    }
+                }
+            }
+        }
+    END TRAVERSE
+END AFFECT

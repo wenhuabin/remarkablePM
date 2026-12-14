@@ -1,0 +1,233 @@
+AFFECT /qml/device/view/documentview/DeviceSceneView.qml
+    TRAVERSE FocusScope#root
+        LOCATE BEFORE ALL
+        INSERT {
+            readonly property bool nativeReadingFastPages: __NATIVE_FAST_PAGES__
+            readonly property bool nativeReadingFastScroll: __NATIVE_FAST_SCROLL__
+            readonly property bool nativeReadingEligible: root.visible
+                && !!root.document
+                && (root.document.fileType === Document.Pdf || root.document.fileType === Document.Ebook)
+                && !root.notePage && !root.penClose && !root.quickBrowseMode
+                && !root.adjustViewActive && !root.textMode
+                && !root.itemSelectionMode && !root.textSelectionMode && !root.pdfTextSelectionMode
+            readonly property bool nativeReadingMotion: root.nativeReadingFastScroll
+                && root.nativeReadingEligible && (root.gesturing || root.movingWithScrollbar)
+            readonly property bool nativeReadingPendingTiles: root.tileManager?.pendingTiles ?? false
+            property bool nativeReadingSettling: false
+            readonly property bool nativeReadingMono: root.nativeReadingEligible
+                && (root.nativeReadingFastPages || root.nativeReadingMotion || root.nativeReadingSettling)
+
+            property real nativeReadingPanX: 0
+            property real nativeReadingPanY: 0
+            property point nativeReadingPanCenter: Qt.point(0, 0)
+
+            function flushNativeReadingPan() {
+                const x = root.nativeReadingPanX;
+                const y = root.nativeReadingPanY;
+                root.nativeReadingPanX = 0;
+                root.nativeReadingPanY = 0;
+                if ((!x && !y) || !root.gesturing || !root.tileManager) {
+                    return false;
+                }
+                sceneNavigation.updateDragAndZoom(Qt.point(x, y), root.nativeReadingPanCenter, 1);
+                return true;
+            }
+
+            function queueNativeReadingPan(distance, center, scale) {
+                if (!root.nativeReadingFastScroll || !root.nativeReadingEligible || !root.gesturing
+                        || !root.tileManager || scale !== 1) {
+                    root.flushNativeReadingPan();
+                    nativeReadingPanTimer.stop();
+                    return false;
+                }
+                if (!nativeReadingPanTimer.running) {
+                    nativeReadingPanTimer.start();
+                    return false;
+                }
+                if (root.nativeReadingPanX * distance.x < 0 || root.nativeReadingPanY * distance.y < 0) {
+                    root.flushNativeReadingPan();
+                }
+                root.nativeReadingPanX += distance.x;
+                root.nativeReadingPanY += distance.y;
+                root.nativeReadingPanCenter = center;
+                return true;
+            }
+
+            onNativeReadingMotionChanged: {
+                if (root.nativeReadingMotion) {
+                    root.nativeReadingSettling = true;
+                    nativeReadingSettleTimer.stop();
+                } else if (root.nativeReadingSettling && !root.nativeReadingPendingTiles) {
+                    nativeReadingSettleTimer.restart();
+                }
+            }
+
+            onNativeReadingPendingTilesChanged: {
+                if (root.nativeReadingSettling && !root.nativeReadingMotion) {
+                    if (root.nativeReadingPendingTiles) {
+                        nativeReadingSettleTimer.stop();
+                    } else {
+                        nativeReadingSettleTimer.restart();
+                    }
+                }
+            }
+
+            onNativeReadingEligibleChanged: {
+                if (!root.nativeReadingEligible) {
+                    root.nativeReadingSettling = false;
+                    nativeReadingSettleTimer.stop();
+                    nativeReadingPanTimer.stop();
+                    root.nativeReadingPanX = 0;
+                    root.nativeReadingPanY = 0;
+                }
+            }
+
+            Timer {
+                id: nativeReadingPanTimer
+                interval: 75
+                repeat: false
+                onTriggered: {
+                    if (root.flushNativeReadingPan()) {
+                        restart();
+                    }
+                }
+            }
+
+            Timer {
+                id: nativeReadingSettleTimer
+                interval: 180
+                repeat: false
+                onTriggered: root.nativeReadingSettling = false
+            }
+        }
+
+        REPLACE globalScreenMode WITH {
+            readonly property var globalScreenMode: root.nativeReadingMono
+                ? Epaper.ScreenModeItem.Mono : screenDriver.globalMode
+        }
+
+        REBUILD updateDragAndZoom
+            LOCATE BEFORE ALL
+            INSERT {
+                if (root.queueNativeReadingPan(distance, center, scale)) {
+                    return;
+                }
+            }
+        END REBUILD
+
+        REBUILD endDragAndZoom
+            LOCATE BEFORE ALL
+            INSERT {
+                nativeReadingPanTimer.stop();
+                root.flushNativeReadingPan();
+            }
+        END REBUILD
+    END TRAVERSE
+
+    TRAVERSE FocusScope#root > ?#content
+        REPLACE visible WITH {
+            visible: !root.globalScreenMode
+        }
+    END TRAVERSE
+END AFFECT
+
+AFFECT /qml/device/view/documentview/DocumentView.qml
+    TRAVERSE FocusScope#root
+        LOCATE BEFORE ALL
+        INSERT {
+            readonly property bool nativeReadingDirectTurn: __NATIVE_DIRECT_TURN__
+            property var nativeReadingQueuedTurn: null
+            readonly property bool nativeReadingCanDeferTurn: root.nativeReadingDirectTurn
+                && sceneView.nativeReadingEligible && !root.fullscreenSubDialogOpen
+                && !sceneView.gesturing && !sceneView.movingWithScrollbar
+                && !sceneView.sceneView?.awaitingInitialTileSet
+
+            function cancelNativeReadingTurn() {
+                nativeReadingTurnTimer.stop();
+                root.nativeReadingQueuedTurn = null;
+            }
+
+            function commitNativeReadingTurn() {
+                const turn = root.nativeReadingQueuedTurn;
+                root.cancelNativeReadingTurn();
+                if (!turn || !root.nativeReadingCanDeferTurn || turn.document !== root.document
+                        || turn.outgoingPageId !== root.currentPageId) {
+                    return;
+                }
+                root.openPage(turn.page, DocumentView.ScrollPosition.SaveAndRestore);
+            }
+
+            function requestNativeReadingTurn(page) {
+                const direction = page - root.currentPage;
+                if (root.nativeReadingQueuedTurn) {
+                    root.commitNativeReadingTurn();
+                    page = root.currentPage + direction;
+                    if (page < 0 || page >= root.pageCount) {
+                        return;
+                    }
+                }
+                if (root.nativeReadingCanDeferTurn && Math.abs(page - root.currentPage) === 1) {
+                    const target = page > root.currentPage ? sceneView.nextSceneView : sceneView.previousSceneView;
+                    if (target && target.awaitingInitialTileSet
+                            && target.pageId === root.document.idForPage(page)) {
+                        root.nativeReadingQueuedTurn = {
+                            document: root.document,
+                            outgoingPageId: root.currentPageId,
+                            page: page,
+                            target: target
+                        };
+                        nativeReadingTurnTimer.restart();
+                        return;
+                    }
+                }
+                root.openPage(page, DocumentView.ScrollPosition.SaveAndRestore);
+            }
+
+            onNativeReadingCanDeferTurnChanged: {
+                if (!root.nativeReadingCanDeferTurn) {
+                    root.cancelNativeReadingTurn();
+                }
+            }
+
+            Timer {
+                id: nativeReadingTurnTimer
+                interval: 140
+                repeat: false
+                onTriggered: root.commitNativeReadingTurn()
+            }
+
+            Connections {
+                target: root.nativeReadingQueuedTurn?.target ?? null
+
+                function onAwaitingInitialTileSetChanged() {
+                    if (target && !target.awaitingInitialTileSet) {
+                        root.commitNativeReadingTurn();
+                    }
+                }
+            }
+        }
+
+        REBUILD moveForward
+            LOCATE BEFORE STREAM /openPage(root.currentPage + 1, DocumentView.ScrollPosition.SaveAndRestore);/
+            REMOVE LOCATED
+            INSERT {
+                root.requestNativeReadingTurn(root.currentPage + 1);
+            }
+        END REBUILD
+
+        REBUILD moveBackward
+            LOCATE BEFORE STREAM /openPage(root.currentPage - 1, DocumentView.ScrollPosition.SaveAndRestore);/
+            REMOVE LOCATED
+            INSERT {
+                root.requestNativeReadingTurn(root.currentPage - 1);
+            }
+        END REBUILD
+
+        REBUILD openPage
+            LOCATE BEFORE ALL
+            INSERT {
+                root.cancelNativeReadingTurn();
+            }
+        END REBUILD
+    END TRAVERSE
+END AFFECT
