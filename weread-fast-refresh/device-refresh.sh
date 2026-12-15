@@ -71,7 +71,10 @@ case "${1:-}" in
         verify "$root/start-original.sh" "$stock_launcher_sha"
         verify "$shim" "$shim_sha"
         if [ "$mode_id" = 3 ]; then
-            [ "$pages" = 8 ] || fail "直切模式使用 8 页全刷间隔。"
+            case "$pages" in
+                8|20) ;;
+                *) fail "直切模式的全刷间隔可选 8 或 20 页。" ;;
+            esac
             direct_shim=$root/weread-direct-turn.so
             verify "$direct_shim" b8a69761e6def92eb344c03d1569cdb81caecb63e25e75326f1957b9a24ed031
             # The direct shim sees the mode chosen by rmtool, including periodic Content requests.

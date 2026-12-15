@@ -6,7 +6,7 @@ Paper Pro Move（Chiappa）上的微信读书入口、阅读刷新和离线封�
 | --- | --- |
 | My Files 底部微信读书入口，迁移旧 Settings 入口 | [入口补丁与安装脚本](my-files-weread/) |
 | 原生 PDF／EPUB 翻页与滚动刷新优化 | [原生刷新补丁](native-reading-refresh/README.md) |
-| 微信读书快刷与直切模式，8 页全刷间隔 | [微信读书快刷](weread-fast-refresh/README.md) |
+| 微信读书快刷与直切模式，默认每 20 页全刷 | [微信读书快刷](weread-fast-refresh/README.md) |
 | 已加载封面的本地缓存与离线读取 | [封面缓存](weread-cover-cache/README.md) |
 | 实现、构建、真机验证与恢复记录 | [技术说明](docs/技术说明.md) |
 | 实施前的公开方案比较 | [刷新优化调研](docs/刷新优化调研.md) |
@@ -18,7 +18,7 @@ Paper Pro Move（Chiappa）上的微信读书入口、阅读刷新和离线封�
 ```bash
 bash my-files-weread/安装MyFiles入口.command install
 bash native-reading-refresh/安装原生阅读刷新.command direct
-bash weread-fast-refresh/微信读书快刷.command direct 8
+bash weread-fast-refresh/微信读书快刷.command direct
 bash weread-cover-cache/安装封面缓存.command install
 ```
 

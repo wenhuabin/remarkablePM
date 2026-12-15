@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 mode=${1:-mono}
-pages=${2:-8}
+pages=${2:-20}
 case "$mode" in
     mono) mode_id=1 ;;
     color) mode_id=2 ;;
@@ -13,7 +13,10 @@ case "$mode" in
 esac
 direct_sha=b8a69761e6def92eb344c03d1569cdb81caecb63e25e75326f1957b9a24ed031
 if [ "$mode" = direct ]; then
-    [ "$pages" = 8 ] || { echo "直切模式使用 8 页全刷间隔。" >&2; exit 2; }
+    case "$pages" in
+        8|20) ;;
+        *) echo "直切模式的全刷间隔可选 8 或 20 页。" >&2; exit 2 ;;
+    esac
     direct_sum=$(shasum -a 256 weread-direct-turn.so)
     [ "${direct_sum%% *}" = "$direct_sha" ] || { echo "本地直切动态库校验失败。" >&2; exit 1; }
 fi
